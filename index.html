@@ -170,13 +170,15 @@ function endTurn(g){
   g.phase=g.pl.some(p=>p.pts>=g.target)?'end':'round';g.n++;return}
  g.cur=(g.cur+1)%g.pl.length;g.phase='play';g.n++}
 /* ---------- ordinateur ---------- */
+// Niveaux : 1 facile, 3 moyen, 2 fort. Part de hasard dans ses choix, et chance d'oublier de lancer.
+const FLOU=[0,5,.2,2],OUBLI=[0,.3,0,.12];
 // Il ne regarde que sa main et ce qui est visible sur la table.
 function think(g,p){
  const H=g.pl[p].hand,known=new Set([...H,...g.out]);for(const w of g.rows)for(const q of w)for(const c of q)known.add(c);
  const others=g.pl.reduce((s,q,j)=>s+(j===p?0:q.hand.length),0),pr=Math.min(1,others/Math.max(1,72-[...known].filter(c=>c<100).length)),low=Math.min(...g.pl.map(q=>q.hand.length));
  let best=null,bs=1e9;
  for(const c of H)for(const s of [0,1]){const k=col(c),[lo,hi]=span(num(c),num(top_(g.rows[k][1-s])));let u=0;for(let n=lo;n<=hi;n++)if(!known.has(k*18+n-1))u++;
-  let z=u*pr*2.2+(g.prev===k?2.2:0)-val(c)*(low<4?.8:.3)-H.filter(d=>d!==c&&col(d)===k&&num(d)>=lo&&num(d)<=hi).length*.1+Math.random()*(g.pl[p].ai===1?5:.2);
+  let z=u*pr*2.2+(g.prev===k?2.2:0)-val(c)*(low<4?.8:.3)-H.filter(d=>d!==c&&col(d)===k&&num(d)>=lo&&num(d)<=hi).length*.1+Math.random()*FLOU[g.pl[p].ai];
   if(z<bs){bs=z;best=[c,s]}}
  return best}
 /* ---------- état de l'appareil ---------- */
@@ -231,7 +233,7 @@ function scores(){const d=$('score');if(S.phase!=='round'&&S.phase!=='end'){if(d
 // Seul : l'appareil fait jouer les ordinateurs. À distance, c'est la base qui s'en charge.
 function auto(){timers.forEach(clearTimeout);timers=[];if(net||!S?.pl)return;const n=S.n,later=(f,ms)=>timers.push(setTimeout(()=>{if(!net&&S?.n===n&&f()!==false)refresh()},ms));
  if(S.phase==='play'&&S.pl[S.cur].ai)later(()=>play(S,n,S.cur,...think(S,S.cur)),2300);
- if(S.phase==='gap'){const b=S.wait.find(j=>S.pl[j].ai);if(b!==undefined)later(()=>toss(S,n,b,S.pl[b].ai===1&&Math.random()<.3?[]:fits(S,b)),1300)}}
+ if(S.phase==='gap'){const b=S.wait.find(j=>S.pl[j].ai);if(b!==undefined)later(()=>toss(S,n,b,Math.random()<OUBLI[S.pl[b].ai]?[]:fits(S,b)),1300)}}
 function refresh(){draw();auto();if(!net)ls(KEY,S.phase==='end'?null:JSON.stringify(S))}
 function act(a){if(!S)return;if(net)return send(net,a,S.n);const n=S.n,v=viewer();let ok;
  if(a.a==='play')ok=play(S,n,v,a.c,a.s);if(a.a==='toss')ok=toss(S,n,v,a.cs);
@@ -298,7 +300,7 @@ function home(){$('game').hidden=true;$('home').hidden=false;$('form').hidden=fa
  const c=ls(KEY+'-net');$('resumeNet').hidden=!c||mode==='solo';$('resumeNet').textContent=`Reprendre la partie ${c}`;
  const inp=(i,ph,dis)=>`<input id="n${i}" data-i="${i}" maxlength="14" aria-label="Nom du joueur ${i+1}" placeholder="${ph}" ${dis?'disabled':`value="${esc(names[i])}"`}>`;
  $('names').innerHTML=jn?`<div class="solo">${inp(0,'Ton nom')}</div>`:ais.slice(0,nb).map((a,i)=>!i?`<div class="solo">${inp(0,'Ton nom')}</div>`:
-  `<div>${inp(i,a?AIN[i]:'Invité',true)}<select id="a${i}" data-i="${i}" aria-label="Type du joueur ${i+1}">${['À distance','Ordi facile','Ordi fort'].map((t,k)=>k||far?`<option value="${k}" ${k===a?'selected':''}>${t}</option>`:'').join('')}</select></div>`).join('')}
+  `<div>${inp(i,a?AIN[i]:'Invité',true)}<select id="a${i}" data-i="${i}" aria-label="Type du joueur ${i+1}">${[[0,'À distance'],[1,'Ordi facile'],[3,'Ordi moyen'],[2,'Ordi fort']].map(([k,t])=>k||far?`<option value="${k}" ${k===a?'selected':''}>${t}</option>`:'').join('')}</select></div>`).join('')}
 $('mode').onclick=e=>{if(e.target.dataset.m){mode=e.target.dataset.m;fail('');home()}};$('nb').onclick=e=>{if(e.target.dataset.n){nb=+e.target.dataset.n;home()}};
 $('names').oninput=e=>{const i=e.target.dataset.i;if(e.target.tagName==='INPUT'){names[i]=e.target.value;if(i==='0')ls(KEY+'-nom',names[0])}};
 $('names').onchange=e=>{if(e.target.tagName==='SELECT'){ais[e.target.dataset.i]=+e.target.value;home()}};
